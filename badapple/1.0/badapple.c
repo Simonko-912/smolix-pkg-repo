@@ -5,10 +5,13 @@ static uint32_t frame_pixels[32 * 32];
 
 static void show_frame(int idx) {
     if (idx < 0 || idx >= BA_FRAMES) return;
-    for (int i = 0; i < 32 * 32; i++) {
-        int byte = ba_frames[idx * 128 + i / 8];
-        int bit = (byte >> (i % 8)) & 1;
-        frame_pixels[i] = bit ? 0xFFFFFF : 0x000000;
+    /* No division/modulo per pixel: iterate byte-by-byte. */
+    int i = 0;
+    for (int b = 0; b < 128; b++) {
+        unsigned char byte = ba_frames[idx * 128 + b];
+        for (int bit = 0; bit < 8; bit++) {
+            frame_pixels[i++] = (byte >> bit) & 1 ? 0xFFFFFF : 0x000000;
+        }
     }
     nx_fb_blit(frame_pixels, 32, 32);
 }
