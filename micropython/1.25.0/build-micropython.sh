@@ -19,8 +19,9 @@ fi
 # termios/readline; keep the standard Unix feature set (os, sys, time, socket).
 VARIANT_DIR="$SRC_DIR/micropython-${VERSION}/ports/unix/variants/smolix"
 mkdir -p "$VARIANT_DIR"
+printf 'Smolix frozen modules\n' > "$VARIANT_DIR/README.md"
 cat > "$VARIANT_DIR/mpconfigvariant.mk" <<'EOF'
-FROZEN_MANIFEST =
+FROZEN_MANIFEST = variants/smolix/manifest.py
 
 MICROPY_PY_BTREE = 0
 MICROPY_PY_FFI = 0
@@ -40,10 +41,12 @@ cat > "$VARIANT_DIR/mpconfigvariant.h" <<'EOF'
 EOF
 : > "$VARIANT_DIR/manifest.py"
 cp "$PKG_DIR/src/modsmolix.c" "$VARIANT_DIR/modsmolix.c"
+cp "$PKG_DIR/src/requests.py" "$VARIANT_DIR/requests.py"
+cp "$PKG_DIR/src/urequests.py" "$VARIANT_DIR/urequests.py"
 cp "$PKG_DIR/src/smolix_vk.c" "$VARIANT_DIR/smolix_vk.c"
 
 cd "$SRC_DIR/micropython-${VERSION}/ports/unix"
-make -j4 VARIANT=smolix CC=musl-gcc \
+make -j4 VARIANT=smolix CC=musl-gcc MPY_LIB_DIR="$VARIANT_DIR" \
     CFLAGS_EXTRA="-I$PKG_DIR/include -I/tmp/opencode/kheaders" \
     LDFLAGS_EXTRA="-static -Wl,-Ttext-segment=0x40000000" \
     STRIP= >/tmp/opencode/mp_build.log 2>&1

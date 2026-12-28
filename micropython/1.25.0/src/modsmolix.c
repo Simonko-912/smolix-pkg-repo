@@ -39,6 +39,7 @@
 #define SYS_CPU_INFO     478
 #define SYS_PCI_LIST     479
 #define SYS_GPU_INFO     485
+#define SYS_HTTP_REQUEST 509
 #define SYS_POLLKEY      492
 
 static long mp_sys3(long nr, long a1, long a2, long a3) {
@@ -209,6 +210,94 @@ static mp_obj_t mod_smolix_pollkey(void) {
     return mp_obj_new_int((mp_int_t)mp_sys3(SYS_POLLKEY, 0, 0, 0));
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(mod_smolix_pollkey_obj, mod_smolix_pollkey);
+
+
+/* ── HTTP/HTTPS client helper (kernel TLS + TCP) ─────────────────── */
+static mp_obj_t mod_smolix_http_request(size_t n_args, const mp_obj_t *args) {
+    typedef struct {
+        char url[768];
+        char method[16];
+        char body[1024];
+        char content_type[64];
+        int body_len;
+        int status;
+        uint64_t hdr_out;
+        int hdr_max;
+        int _pad;
+        char req_headers[1024];
+    } HttpReq;
+    if (n_args < 2 || n_args > 5)
+        mp_raise_TypeError(MP_ERROR_TEXT("http_request needs 2 to 5 arguments"));
+    const char *method = mp_obj_str_get_str(args[0]);
+    const char *url = mp_obj_str_get_str(args[1]);
+    size_t mlen = strlen(method), ulen = strlen(url);
+    if (mlen == 0 || mlen >= 16) mp_raise_ValueError(MP_ERROR_TEXT("bad method"));
+    if (ulen == 0 || ulen >= 768) mp_raise_ValueError(MP_ERROR_TEXT("bad url"));
+    HttpReq req;
+    memset(&req, 0, sizeof(req));
+    memcpy(req.method, method, mlen);
+    memcpy(req.url, url, ulen);
+    const char *ctype = NULL;
+    if (n_args >= 3 && args[2] != mp_const_none) {
+        size_t dlen = 0;
+        const char *d = mp_obj_str_get_data(args[2], &dlen);
+        if (dlen > sizeof(req.body))
+            mp_raise_ValueError(MP_ERROR_TEXT("request body exceeds 1024 bytes"));
+        memcpy(req.body, d, dlen);
+        req.body_len = (int)dlen;
+    }
+    if (n_args >= 4 && args[3] != mp_const_none) {
+        ctype = mp_obj_str_get_str(args[3]);
+        if (ctype && strlen(ctype) >= sizeof(req.content_type))
+            mp_raise_ValueError(MP_ERROR_TEXT("content type too long"));
+        if (ctype) strcpy(req.content_type, ctype);
+    }
+    (void)ctype;
+    if (n_args >= 5 && args[4] != mp_const_none) {
+        size_t hlen = 0;
+        const char *h = mp_obj_str_get_data(args[4], &hlen);
+        if (hlen > sizeof(req.req_headers) - 1)
+            mp_raise_ValueError(MP_ERROR_TEXT("request headers too large"));
+        memcpy(req.req_headers, h, hlen);
+        req.req_headers[hlen] = 0;
+    }
+    size_t cap = 256 * 1024;
+    unsigned char *body = NULL;
+    char *hdrs = NULL;
+    long rc = -12;
+    for (int attempt = 0; attempt < 4; attempt++) {
+        if (body) nx_free(body);
+        body = (unsigned char *)nx_malloc(cap);
+        if (!body) mp_raise_OSError(12);
+        if (!hdrs) {
+            hdrs = (char *)nx_malloc(4096);
+            if (!hdrs) { nx_free(body); mp_raise_OSError(12); }
+            hdrs[0] = 0;
+        }
+        req.status = 0;
+        req.hdr_out = (uint64_t)(uintptr_t)hdrs;
+        req.hdr_max = 4096;
+        hdrs[0] = 0;
+        rc = mp_sys3(SYS_HTTP_REQUEST, (long)(uintptr_t)&req,
+                     (long)(uintptr_t)body, (long)cap);
+        if (rc != -22) break;
+        cap *= 2;
+    }
+    if (rc < 0) {
+        int err = (int)-rc;
+        nx_free(body);
+        nx_free(hdrs);
+        mp_raise_OSError(err);
+    }
+    mp_obj_t items[3];
+    items[0] = mp_obj_new_int((mp_int_t)req.status);
+    items[1] = mp_obj_new_bytes((const byte *)body, (size_t)rc);
+    items[2] = mp_obj_new_str(hdrs, strlen(hdrs));
+    nx_free(body);
+    nx_free(hdrs);
+    return mp_obj_new_tuple(3, items);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mod_smolix_http_request_obj, 2, 5, mod_smolix_http_request);
 
 /* ── PCI / GPU / process discovery ──────────────────────────────── */
 static mp_obj_t mod_smolix_pci(void) {
@@ -607,6 +696,7 @@ static const mp_rom_map_elem_t mp_module_smolix_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_getenv), MP_ROM_PTR(&mod_smolix_getenv_obj) },
     { MP_ROM_QSTR(MP_QSTR_getcwd), MP_ROM_PTR(&mod_smolix_getcwd_obj) },
     { MP_ROM_QSTR(MP_QSTR_sleep), MP_ROM_PTR(&mod_smolix_sleep_obj) },
+    { MP_ROM_QSTR(MP_QSTR_http_request), MP_ROM_PTR(&mod_smolix_http_request_obj) },
     { MP_ROM_QSTR(MP_QSTR_pollkey), MP_ROM_PTR(&mod_smolix_pollkey_obj) },
 
     { MP_ROM_QSTR(MP_QSTR_fb), MP_ROM_PTR(&smolix_fb_obj) },

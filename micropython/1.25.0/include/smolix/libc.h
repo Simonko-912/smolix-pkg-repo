@@ -270,6 +270,19 @@ typedef struct {
 } NxNetInfo;
 int nx_net_info(NxNetInfo *out);
 int nx_fetch_url(const char *url, char *buf, size_t max); /* returns body len or -errno */
+typedef struct {
+    char url[768];
+    char method[16];
+    char body[1024];
+    char content_type[64];
+    int  body_len;
+    int  status;         /* filled in by kernel */
+    char *headers;       /* optional raw response header buffer */
+    int  headers_max;
+    int  _reserved;
+    char req_headers[1024]; /* optional extra request header lines (CRLF) */
+} NxHttpRequest;
+int nx_http_request(NxHttpRequest *req, char *out, size_t max); /* returns body len or -errno */
 int nx_pkg_cmd(const char *args);
 int nx_recv_file(const char *name, uint32_t size);
 
