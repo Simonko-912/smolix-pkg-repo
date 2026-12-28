@@ -39,10 +39,12 @@ cat > "$VARIANT_DIR/mpconfigvariant.h" <<'EOF'
 #include "../mpconfigvariant_common.h"
 EOF
 : > "$VARIANT_DIR/manifest.py"
+cp "$PKG_DIR/src/modsmolix.c" "$VARIANT_DIR/modsmolix.c"
+cp "$PKG_DIR/src/smolix_vk.c" "$VARIANT_DIR/smolix_vk.c"
 
 cd "$SRC_DIR/micropython-${VERSION}/ports/unix"
 make -j4 VARIANT=smolix CC=musl-gcc \
-    CFLAGS_EXTRA="-I/tmp/opencode/kheaders" \
+    CFLAGS_EXTRA="-I$PKG_DIR/include -I/tmp/opencode/kheaders" \
     LDFLAGS_EXTRA="-static -Wl,-Ttext-segment=0x40000000" \
     STRIP= >/tmp/opencode/mp_build.log 2>&1
 
