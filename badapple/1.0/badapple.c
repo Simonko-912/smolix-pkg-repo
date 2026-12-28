@@ -16,8 +16,8 @@ static void show_frame(int idx) {
 int main(int argc, char **argv, char **envp) {
     (void)argc; (void)argv; (void)envp;
     nx_puts("badapple: playing 32x32 Bad Apple (audio requires HDA; video will play silently without it)");
-    /* Feed audio in 1024-byte chunks so video stays in sync.
-       1024 bytes = 512 samples at 44100 Hz mono. */
+    /* Feed audio in 4096-byte chunks so video stays in sync.
+       4096 bytes = 2048 samples at 44100 Hz mono. */
     uint32_t off = 0;
     uint64_t samples = 0;
     int last_frame = -1;
@@ -32,7 +32,7 @@ int main(int argc, char **argv, char **envp) {
             break;
         }
         uint32_t chunk = BA_PCM_LEN - off;
-        if (chunk > 1024) chunk = 1024;
+        if (chunk > 4096) chunk = 4096;
         if (nx_play_pcm(ba_pcm + off, chunk, 44100, 1) != 0) {
             audio_ok = 0;
             continue;
