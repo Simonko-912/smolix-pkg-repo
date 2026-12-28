@@ -5,13 +5,14 @@ static uint32_t frame_pixels[64 * 64];
 
 static void show_frame(int idx) {
     if (idx < 0 || idx >= BA_FRAMES) return;
-    /* No division/modulo per pixel: iterate byte-by-byte. */
+    /* Frames are packed as 4-bit grayscale (2 pixels per byte, low nibble first). */
     int i = 0;
-    for (int b = 0; b < 512; b++) {
-        unsigned char byte = ba_frames[idx * 512 + b];
-        for (int bit = 0; bit < 8; bit++) {
-            frame_pixels[i++] = (byte >> bit) & 1 ? 0xFFFFFF : 0x000000;
-        }
+    for (int b = 0; b < 2048; b++) {
+        unsigned char byte = ba_frames[idx * 2048 + b];
+        uint32_t lo = (uint32_t)(byte & 0xF) * 17;
+        uint32_t hi = (uint32_t)(byte >> 4) * 17;
+        frame_pixels[i++] = (lo << 16) | (lo << 8) | lo;
+        frame_pixels[i++] = (hi << 16) | (hi << 8) | hi;
     }
     nx_fb_blit(frame_pixels, 64, 64);
 }
