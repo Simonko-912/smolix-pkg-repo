@@ -39,10 +39,17 @@ cat > "$VARIANT_DIR/mpconfigvariant.h" <<'EOF'
 #define MICROPY_CONFIG_ROM_LEVEL (MICROPY_CONFIG_ROM_LEVEL_EXTRA_FEATURES)
 #include "../mpconfigvariant_common.h"
 EOF
-: > "$VARIANT_DIR/manifest.py"
+cat > "$VARIANT_DIR/manifest.py" <<EOF
+module("requests.py", base_path="$VARIANT_DIR")
+module("urequests.py", base_path="$VARIANT_DIR")
+module("mip.py", base_path="$VARIANT_DIR")
+module("pip.py", base_path="$VARIANT_DIR")
+EOF
 cp "$PKG_DIR/src/modsmolix.c" "$VARIANT_DIR/modsmolix.c"
 cp "$PKG_DIR/src/requests.py" "$VARIANT_DIR/requests.py"
 cp "$PKG_DIR/src/urequests.py" "$VARIANT_DIR/urequests.py"
+cp "$PKG_DIR/src/mip.py" "$VARIANT_DIR/mip.py"
+cp "$PKG_DIR/src/pip.py" "$VARIANT_DIR/pip.py"
 cp "$PKG_DIR/src/smolix_vk.c" "$VARIANT_DIR/smolix_vk.c"
 
 cd "$SRC_DIR/micropython-${VERSION}/ports/unix"

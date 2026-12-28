@@ -124,12 +124,46 @@ def _parse_headers(raw):
     return out
 
 
+class _RawResponse:
+    def __init__(self, content):
+        self._data = content
+        self._pos = 0
+        self.closed = False
+
+    def readinto(self, buf):
+        if self._pos >= len(self._data):
+            return 0
+        n = len(buf)
+        rem = len(self._data) - self._pos
+        if n > rem:
+            n = rem
+        buf[:n] = self._data[self._pos : self._pos + n]
+        self._pos += n
+        return n
+
+    def read(self, size=-1):
+        if self._pos >= len(self._data):
+            return b""
+        if size is None or size < 0:
+            size = len(self._data) - self._pos
+        end = self._pos + size
+        if end > len(self._data):
+            end = len(self._data)
+        out = self._data[self._pos:end]
+        self._pos = end
+        return out
+
+    def close(self):
+        self.closed = True
+
+
 class Response:
     def __init__(self, method, url, status_code, content, raw_headers):
         self.method = method
         self.url = url
         self.status_code = status_code
         self.content = content
+        self.raw = _RawResponse(content)
         self.headers = CaseInsensitiveDict(_parse_headers(raw_headers))
         self.reason = _REASONS.get(status_code, "")
         self.encoding = "utf-8"
@@ -173,7 +207,7 @@ class Response:
             yield line
 
     def close(self):
-        pass
+        self.raw.close()
 
     def __enter__(self):
         return self
