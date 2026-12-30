@@ -54,7 +54,7 @@ cp "$PKG_DIR/src/smolix_vk.c" "$VARIANT_DIR/smolix_vk.c"
 
 cd "$SRC_DIR/micropython-${VERSION}/ports/unix"
 make -j4 VARIANT=smolix CC=musl-gcc MPY_LIB_DIR="$VARIANT_DIR" \
-    CFLAGS_EXTRA="-I$PKG_DIR/include -I/tmp/opencode/kheaders" \
+    CFLAGS_EXTRA="-I$PKG_DIR/include -I/tmp/opencode/kheaders -DSMOLIX_MUSL_BUILD" \
     LDFLAGS_EXTRA="-static -Wl,-Ttext-segment=0x40000000" \
     STRIP= >/tmp/opencode/mp_build.log 2>&1
 

@@ -14,12 +14,12 @@ static void show_frame(int idx) {
         frame_pixels[i++] = (lo << 16) | (lo << 8) | lo;
         frame_pixels[i++] = (hi << 16) | (hi << 8) | hi;
     }
-    nx_fb_blit(frame_pixels, 64, 64);
+    fb_blit(frame_pixels, 64, 64);
 }
 
 int main(int argc, char **argv, char **envp) {
     (void)argc; (void)argv; (void)envp;
-    nx_puts("badapple: playing 64x64 Bad Apple (audio requires HDA/SB16; video will play silently without it)");
+    puts("badapple: playing 64x64 Bad Apple (audio requires HDA/SB16; video will play silently without it)");
     /* Audio stored as unsigned 8-bit, expanded to 16-bit s16le on the fly.
        Feed in 2048 stored bytes (=4096 expanded bytes) so video stays in sync. */
     static unsigned char pcm_buf[4096];
@@ -31,7 +31,7 @@ int main(int argc, char **argv, char **envp) {
         if (!audio_ok) {
             for (int f = last_frame + 1; f < BA_FRAMES; f++) {
                 show_frame(f);
-                nx_sleep(33);
+                sleep_ms(33);
             }
             break;
         }
@@ -42,7 +42,7 @@ int main(int argc, char **argv, char **envp) {
             pcm_buf[i * 2] = (unsigned char)(v & 0xFF);
             pcm_buf[i * 2 + 1] = (unsigned char)((v >> 8) & 0xFF);
         }
-        if (nx_play_pcm(pcm_buf, chunk * 2, 44100, 1) != 0) {
+        if (play_pcm(pcm_buf, chunk * 2, 44100, 1) != 0) {
             audio_ok = 0;
             continue;
         }
@@ -55,6 +55,6 @@ int main(int argc, char **argv, char **envp) {
             show_frame(frame);
         }
     }
-    nx_puts("badapple: done");
+    puts("badapple: done");
     return 0;
 }

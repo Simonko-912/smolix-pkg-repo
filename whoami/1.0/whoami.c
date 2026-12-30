@@ -3,24 +3,24 @@
 int main(int argc, char **argv, char **envp) {
     (void)argc; (void)argv; (void)envp;
     char buf[2048];
-    int fd = nx_open("#/etc/users", NX_O_RDONLY);
+    int fd = open("#/etc/users", O_RDONLY);
     if (fd < 0) {
-        nx_puts("whoami: cannot open #/etc/users\n");
+        puts("whoami: cannot open #/etc/users\n");
         return 1;
     }
     size_t got = 0;
     while (got + 1 < sizeof(buf)) {
-        int64_t r = nx_read(fd, buf + got, sizeof(buf) - 1 - got);
+        int64_t r = read(fd, buf + got, sizeof(buf) - 1 - got);
         if (r <= 0) break;
         got += (size_t)r;
     }
-    nx_close(fd);
+    close(fd);
     buf[got] = 0;
-    uint32_t uid = nx_getuid();
+    uint32_t uid = getuid();
     char *p = buf;
     while (*p) {
-        char *nl = nx_strchr(p, '\n');
-        size_t len = nl ? (size_t)(nl - p) : nx_strlen(p);
+        char *nl = strchr(p, '\n');
+        size_t len = nl ? (size_t)(nl - p) : strlen(p);
         if (len > 0) {
             /* Find last ':'; uid is the field after it. */
             char *last_colon = 0;
@@ -38,10 +38,10 @@ int main(int argc, char **argv, char **envp) {
                     if (nlen > 0 && nlen < len) {
                         char name[64];
                         if (nlen >= sizeof(name)) nlen = sizeof(name) - 1;
-                        nx_memcpy(name, p, nlen);
+                        memcpy(name, p, nlen);
                         name[nlen] = 0;
-                        nx_puts(name);
-                        nx_putchar('\n');
+                        puts(name);
+                        putchar('\n');
                         return 0;
                     }
                 }
@@ -50,6 +50,6 @@ int main(int argc, char **argv, char **envp) {
         if (!nl) break;
         p = nl + 1;
     }
-    nx_printf("whoami: unknown uid %u\n", (unsigned)uid);
+    printf("whoami: unknown uid %u\n", (unsigned)uid);
     return 1;
 }

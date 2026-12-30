@@ -2,7 +2,7 @@
  * Smolix MicroPython built-in module: import smolix
  *
  * Exposes Smolix OS information, the UEFI framebuffer, terminal/mouse
- * controls, process/PCI/GPU discovery and the nx_vk software renderer.
+ * controls, process/PCI/GPU discovery and the vk software renderer.
  * Talks to the kernel through the tagged Smolix syscall ABI (int 0x80).
  */
 #include <stdlib.h>
@@ -54,23 +54,16 @@ static long mp_sys3(long nr, long a1, long a2, long a3) {
     return rax;
 }
 
-/* ── libsmolix symbols required by the shared nx_vk implementation ── */
-void *nx_malloc(size_t n) { return malloc(n); }
-void nx_free(void *p) { free(p); }
-void *nx_realloc(void *p, size_t n) { return realloc(p, n); }
-void *nx_memcpy(void *d, const void *s, size_t n) { return memcpy(d, s, n); }
-void *nx_memset(void *d, int c, size_t n) { return memset(d, c, n); }
-
-int nx_gpu_info(NxGpuInfo *out, int max_count) {
+int gpu_info(GpuInfo *out, int max_count) {
     if (!out || max_count <= 0) return -1;
     return (int)mp_sys3(SYS_GPU_INFO, (long)(uintptr_t)out, max_count, 0);
 }
 
-int nx_fb_blit(const uint32_t *pixels, uint32_t width, uint32_t height) {
+int fb_blit(const uint32_t *pixels, uint32_t width, uint32_t height) {
     return (int)mp_sys3(SYS_FB_BLIT, (long)(uintptr_t)pixels, (long)width, (long)height);
 }
 
-int nx_fb_blit_rect(int x, int y, const uint32_t *pixels, uint32_t width, uint32_t height) {
+int fb_blit_rect(int x, int y, const uint32_t *pixels, uint32_t width, uint32_t height) {
     struct { int x, y; uint32_t w, h; uint64_t src; } q =
         { x, y, width, height, (uint64_t)(uintptr_t)pixels };
     return (int)mp_sys3(SYS_FB_BLIT_RECT, (long)(uintptr_t)&q, 0, 0);
@@ -127,7 +120,7 @@ static mp_obj_t mod_smolix_info(void) {
 static MP_DEFINE_CONST_FUN_OBJ_0(mod_smolix_info_obj, mod_smolix_info);
 
 static mp_obj_t mod_smolix_sysinfo(void) {
-    NxSysInfo si;
+    SysInfo si;
     memset(&si, 0, sizeof(si));
     long r = mp_sys3(SYS_SYSINFO, (long)(uintptr_t)&si, 0, 0);
     if (r < 0) mp_raise_OSError((int)-r);
@@ -144,7 +137,7 @@ static mp_obj_t mod_smolix_sysinfo(void) {
 static MP_DEFINE_CONST_FUN_OBJ_0(mod_smolix_sysinfo_obj, mod_smolix_sysinfo);
 
 static mp_obj_t mod_smolix_cpuinfo(void) {
-    NxCpuInfo c;
+    CpuInfo c;
     memset(&c, 0, sizeof(c));
     long r = mp_sys3(SYS_CPU_INFO, (long)(uintptr_t)&c, 0, 0);
     if (r < 0) mp_raise_OSError((int)-r);
@@ -161,10 +154,10 @@ static mp_obj_t mod_smolix_cpuinfo(void) {
 static MP_DEFINE_CONST_FUN_OBJ_0(mod_smolix_cpuinfo_obj, mod_smolix_cpuinfo);
 
 static mp_obj_t mod_smolix_time(void) {
-    uint8_t buf[sizeof(NxTime)];
+    uint8_t buf[sizeof(Time)];
     memset(buf, 0, sizeof(buf));
     mp_sys3(SYS_GETTIME, (long)(uintptr_t)buf, 0, 0);
-    NxTime t;
+    Time t;
     memcpy(&t, buf, sizeof(t));
     mp_obj_t d = mp_obj_new_dict(0);
     put_uint(d, "year", t.year);
@@ -266,12 +259,12 @@ static mp_obj_t mod_smolix_http_request(size_t n_args, const mp_obj_t *args) {
     char *hdrs = NULL;
     long rc = -12;
     for (int attempt = 0; attempt < 4; attempt++) {
-        if (body) nx_free(body);
-        body = (unsigned char *)nx_malloc(cap);
+        if (body) free(body);
+        body = (unsigned char *)malloc(cap);
         if (!body) mp_raise_OSError(12);
         if (!hdrs) {
-            hdrs = (char *)nx_malloc(4096);
-            if (!hdrs) { nx_free(body); mp_raise_OSError(12); }
+            hdrs = (char *)malloc(4096);
+            if (!hdrs) { free(body); mp_raise_OSError(12); }
             hdrs[0] = 0;
         }
         req.status = 0;
@@ -285,23 +278,23 @@ static mp_obj_t mod_smolix_http_request(size_t n_args, const mp_obj_t *args) {
     }
     if (rc < 0) {
         int err = (int)-rc;
-        nx_free(body);
-        nx_free(hdrs);
+        free(body);
+        free(hdrs);
         mp_raise_OSError(err);
     }
     mp_obj_t items[3];
     items[0] = mp_obj_new_int((mp_int_t)req.status);
     items[1] = mp_obj_new_bytes((const byte *)body, (size_t)rc);
     items[2] = mp_obj_new_str(hdrs, strlen(hdrs));
-    nx_free(body);
-    nx_free(hdrs);
+    free(body);
+    free(hdrs);
     return mp_obj_new_tuple(3, items);
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mod_smolix_http_request_obj, 2, 5, mod_smolix_http_request);
 
 /* ── PCI / GPU / process discovery ──────────────────────────────── */
 static mp_obj_t mod_smolix_pci(void) {
-    NxPciInfo pci[64];
+    PciInfo pci[64];
     memset(pci, 0, sizeof(pci));
     long n = mp_sys3(SYS_PCI_LIST, (long)(uintptr_t)pci, 64, 0);
     if (n < 0) n = 0;
@@ -323,7 +316,7 @@ static mp_obj_t mod_smolix_pci(void) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(mod_smolix_pci_obj, mod_smolix_pci);
 
-static mp_obj_t gpu_info_obj(const NxGpuInfo *g) {
+static mp_obj_t gpu_info_obj(const GpuInfo *g) {
     mp_obj_t d = mp_obj_new_dict(0);
     put_uint(d, "index", g->index);
     put_str_buf(d, "name", g->name);
@@ -362,11 +355,11 @@ static mp_obj_t gpu_info_obj(const NxGpuInfo *g) {
 }
 
 static mp_obj_t mod_smolix_gpuinfo(void) {
-    NxGpuInfo g[NX_GPU_MAX];
+    GpuInfo g[GPU_MAX];
     memset(g, 0, sizeof(g));
-    long n = mp_sys3(SYS_GPU_INFO, (long)(uintptr_t)g, NX_GPU_MAX, 0);
+    long n = mp_sys3(SYS_GPU_INFO, (long)(uintptr_t)g, GPU_MAX, 0);
     if (n < 0) mp_raise_OSError((int)-n);
-    if (n > NX_GPU_MAX) n = NX_GPU_MAX;
+    if (n > GPU_MAX) n = GPU_MAX;
     mp_obj_t list = mp_obj_new_list(0, NULL);
     for (long i = 0; i < n; i++) mp_obj_list_append(list, gpu_info_obj(&g[i]));
     return list;
@@ -374,7 +367,7 @@ static mp_obj_t mod_smolix_gpuinfo(void) {
 static MP_DEFINE_CONST_FUN_OBJ_0(mod_smolix_gpuinfo_obj, mod_smolix_gpuinfo);
 
 static mp_obj_t mod_smolix_proclist(void) {
-    NxProcInfo ps[32];
+    ProcInfo ps[32];
     memset(ps, 0, sizeof(ps));
     long n = mp_sys3(SYS_PROC_LIST, (long)(uintptr_t)ps, 32, 0);
     if (n < 0) n = 0;
@@ -643,42 +636,42 @@ static mp_obj_t mod_smolix_mouse_warp(mp_obj_t x, mp_obj_t y) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(mod_smolix_mouse_warp_obj, mod_smolix_mouse_warp);
 
-/* ── nx_vk helpers ──────────────────────────────────────────────── */
+/* ── vk helpers ──────────────────────────────────────────────── */
 static mp_obj_t mod_smolix_vk_devices(void) { return mod_smolix_gpuinfo(); }
 static MP_DEFINE_CONST_FUN_OBJ_0(mod_smolix_vk_devices_obj, mod_smolix_vk_devices);
 
 static mp_obj_t mod_smolix_vk_selftest(void) {
-    if (nx_vk_init() != 0) return mp_const_false;
-    NxVkDevice *dev = nx_vk_device_create(0);
+    if (vk_init() != 0) return mp_const_false;
+    VkDevice *dev = vk_device_create(0);
     if (!dev) return mp_const_false;
-    NxVkQueue *q = nx_vk_device_queue(dev);
-    NxVkImage *img = nx_vk_image_create(dev, 32, 32, NX_VK_FORMAT_R8G8B8A8_UNORM);
-    NxVkBuffer *buf = nx_vk_buffer_create(dev, 32 * 32 * 4, NX_VK_BUFFER_USAGE_HOST);
-    NxVkCommandBuffer *cmd = nx_vk_cmd_create(dev);
+    VkQueue *q = vk_device_queue(dev);
+    VkImage *img = vk_image_create(dev, 32, 32, VK_FORMAT_R8G8B8A8_UNORM);
+    VkBuffer *buf = vk_buffer_create(dev, 32 * 32 * 4, VK_BUFFER_USAGE_HOST);
+    VkCommandBuffer *cmd = vk_cmd_create(dev);
     int ok = 0;
     if (q && img && buf && cmd) {
-        NxVkVertex tri[3] = {
+        VkVertex tri[3] = {
             { -0.5f, -0.5f, 0.0f, 0xFFFF0000u },
             {  0.5f, -0.5f, 0.0f, 0xFFFF0000u },
             {  0.0f,  0.5f, 0.0f, 0xFFFF0000u },
         };
-        int rc = nx_vk_cmd_begin(cmd);
-        if (!rc) rc = nx_vk_cmd_clear_image(cmd, img, 0xFF0000FFu);
-        if (!rc) rc = nx_vk_cmd_draw_triangles(cmd, img, tri, 3);
-        if (!rc) rc = nx_vk_cmd_copy_image_to_buffer(cmd, img, buf);
-        if (!rc) rc = nx_vk_cmd_end(cmd);
-        if (!rc) rc = nx_vk_queue_submit(q, cmd);
+        int rc = vk_cmd_begin(cmd);
+        if (!rc) rc = vk_cmd_clear_image(cmd, img, 0xFF0000FFu);
+        if (!rc) rc = vk_cmd_draw_triangles(cmd, img, tri, 3);
+        if (!rc) rc = vk_cmd_copy_image_to_buffer(cmd, img, buf);
+        if (!rc) rc = vk_cmd_end(cmd);
+        if (!rc) rc = vk_queue_submit(q, cmd);
         if (!rc) {
             uint32_t px[32 * 32];
-            if (nx_vk_buffer_read(buf, px, sizeof(px), 0) == 0)
+            if (vk_buffer_read(buf, px, sizeof(px), 0) == 0)
                 ok = (px[16 * 32 + 16] == 0xFF0000u) && (px[0] == 0x0000FFu);
         }
     }
-    if (cmd) nx_vk_cmd_destroy(cmd);
-    if (buf) nx_vk_buffer_destroy(buf);
-    if (img) nx_vk_image_destroy(img);
-    nx_vk_device_destroy(dev);
-    nx_vk_shutdown();
+    if (cmd) vk_cmd_destroy(cmd);
+    if (buf) vk_buffer_destroy(buf);
+    if (img) vk_image_destroy(img);
+    vk_device_destroy(dev);
+    vk_shutdown();
     return mp_obj_new_bool(ok);
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(mod_smolix_vk_selftest_obj, mod_smolix_vk_selftest);
